@@ -180,7 +180,7 @@ public class RenderTests
         return data.ToArray();
     }
 
-    private static LabelDocument ImageLabel(int rotateQuarters, bool flipH, bool flipV) => new()
+    private static LabelDocument ImageLabel(int rotateQuarters, bool flipH, bool flipV, bool invert = false) => new()
     {
         Metadata = new LabelMetadata { Name = "img" },
         Canvas = new Canvas { WidthMm = 20, HeightMm = 20, Dpi = 203 },
@@ -188,9 +188,32 @@ public class RenderTests
         [
             new ImageElement { Id = "i", X = 2, Y = 2, W = 16, H = 16,
                 Props = new ImageProps { AssetId = "img", Fit = "stretch", Dither = "threshold", Threshold = 128,
-                    RotateQuarters = rotateQuarters, FlipH = flipH, FlipV = flipV } },
+                    RotateQuarters = rotateQuarters, FlipH = flipH, FlipV = flipV, Invert = invert } },
         ],
     };
+
+    [Fact]
+    public void Image_invert_swaps_ink_and_bare_label()
+    {
+        // The image covers 2..18 mm; its source is black in the top-left quadrant (2..10 mm) only.
+        using var fonts = new FontService();
+        var renderer = new LabelRenderer(fonts);
+        var ctx = new ResolveContext { Assets = new Dictionary<string, byte[]> { ["img"] = AsymPng() } };
+
+        var plain = new MonochromeBitmapView(renderer.Render(ImageLabel(0, false, false), ctx));
+        var inverted = new MonochromeBitmapView(renderer.Render(ImageLabel(0, false, false, invert: true), ctx));
+
+        // Plain: top-left quadrant all ink, bottom-right all bare.
+        Assert.Equal(0, plain.CountWhite(3, 3, 9, 9));
+        Assert.Equal(0, plain.CountBlack(11, 11, 17, 17));
+
+        // Inverted: the two swap.
+        Assert.Equal(0, inverted.CountBlack(3, 3, 9, 9));
+        Assert.Equal(0, inverted.CountWhite(11, 11, 17, 17));
+
+        // Outside the image stays bare either way.
+        Assert.Equal(0, inverted.CountBlack(0, 0, 1.5, 20));
+    }
 
     [Fact]
     public void Image_transform_rotate_180_equals_mirror_plus_flip()
