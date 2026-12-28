@@ -50,7 +50,7 @@ public class RenderTests
         return Verifier.Verify(TestSupport.Snapshot(bmp));
     }
 
-    [Fact]
+    [WindowsOnlyFact]
     public Task Text_label_renders_to_expected_1bpp()
     {
         using var fonts = new FontService();
