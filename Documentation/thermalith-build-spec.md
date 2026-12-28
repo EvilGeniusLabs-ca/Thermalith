@@ -553,7 +553,7 @@ The product is GPL-v3 / free-for-all (above) and asks for *voluntary* support on
 
 **Distribution (later, not core):**
 - **Self-contained single-file per-RID** publish via `Properties/PublishProfiles/{rid}.pubxml` (`SelfContained=true`, `PublishSingleFile=true`, `IncludeNativeLibrariesForSelfExtract=true`). For the **Avalonia app keep `PublishTrimmed=false`** — trimming breaks reflection-heavy UI; `PublishReadyToRun=true` on x64, `false` on ARM; **no AOT** (consistent with the global rule). The headless server/CLI can trim more aggressively if desired.
-- **RIDs:** `win-x64`, `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`. Orchestrate with `Build.ps1` / `Build.sh` looping profiles into an `artifacts/` tree.
+- **RIDs:** `win-x64`, `linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`. Orchestrate with `build.sh` / `build.ps1` (`--runtime`, `--all`, `--package`, `--sign`) looping profiles into an `artifacts/` tree; packaging and signing are bash scripts in `packaging/`.
 - **macOS `.app` bundle** assembled post-publish in CI (PNG→icns, `Info.plist` template).
 - **Versioning:** stamp `<Version>` manually in csproj; trigger releases on `v*` tags. Add **MinVer** only if you want the tag to flow into assembly version automatically.
 - **Updater/installer:** out of initial scope (Velopack / MSI / `.deb` / `.dmg` later).
@@ -565,7 +565,7 @@ The product is GPL-v3 / free-for-all (above) and asks for *voluntary* support on
 
 **CI:** build + test on all three OSes (the whole point is cross-platform). A single Linux runner can cross-publish every RID (`win`/`linux`/`osx`).
 
-> **CI platform.** Built and tested on a self-hosted CI runner (a single Linux runner cross-publishes every RID). The publish-profile + `Build.{ps1,sh}` approach above is CI-agnostic, so the pipeline is portable.
+> **CI platform.** Built and tested on a self-hosted CI runner (a single Linux runner cross-publishes every RID). The publish-profile + `build.{sh,ps1}` approach above is CI-agnostic, so the pipeline is portable.
 
 ---
 

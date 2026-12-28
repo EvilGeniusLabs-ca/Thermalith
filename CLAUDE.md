@@ -43,6 +43,10 @@ gitignored here, **never mirrored to public GitHub**):
   `dotnet build … 2>&1 | grep -iE "error (CS|AVLN|XAMLIL|XFC)"` must print nothing.
 - Tests: `dotnet test` — 156 pass, 0 skip. Render tests are SkiaSharp snapshots (Verify); baselines were
   generated on Windows.
+- Release builds: `./build.sh --runtime win-x64 --sign --package` (`build.ps1 -Runtime win-x64 -Sign -Package`):
+  build, test, pack Niimbot.Net, publish, sign the Windows exe (EvilGeniusLabs.ca, Certum via jsign; release
+  builds only), and write the downloads to `artifacts/packages/`. Packaging and signing are bash scripts in
+  `packaging/`; `build.ps1` runs them through Git Bash. Same layout as Converge (2026-12-28).
 - No GUI from the agent side → "launch smoke" = `timeout 7 dotnet run … --no-build` and grep stderr for
   exceptions. **Visual correctness is Richard's hands-on check**, not the agent's.
 

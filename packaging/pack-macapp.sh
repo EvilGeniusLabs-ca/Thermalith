@@ -1,25 +1,25 @@
 #!/usr/bin/env bash
-# Pack-MacApp.sh - assemble a macOS .app bundle from a published osx-* build.
+# pack-macapp.sh - assemble a macOS .app bundle from a published osx-* build.
 #
 # dotnet publish produces a bare Unix executable; macOS needs a .app bundle
 # (Info.plist + Contents/MacOS + Contents/Resources) before it shows an icon,
 # launches from Finder, or sits in /Applications. This wraps that publish output.
 #
 # Usage:
-#   ./Pack-MacApp.sh <publish-dir>            # writes <publish-dir>/Thermalith.app
-#   ./Pack-MacApp.sh artifacts/thermalith/osx-arm64   # -> .../osx-arm64/Thermalith.app
+#   packaging/pack-macapp.sh <publish-dir>          # writes <publish-dir>/Thermalith.app
+#   packaging/pack-macapp.sh artifacts/thermalith/osx-arm64   # -> .../osx-arm64/Thermalith.app
 #
 # The bundle is always named Thermalith.app (no arch suffix) and is written
 # INSIDE the per-RID publish dir, so a full build of both osx RIDs keeps them
 # separate — artifacts/thermalith/osx-arm64/Thermalith.app and
 # .../osx-x64/Thermalith.app — without baking the arch into the app name.
 #
-# Called automatically by Build.sh for osx-* targets.
+# Called by build.sh --package (and build.ps1 -Package) for osx-* targets, on macOS only.
 
 set -euo pipefail
 
-PUBLISH_DIR="${1:?usage: Pack-MacApp.sh <publish-dir>}"
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PUBLISH_DIR="${1:?usage: pack-macapp.sh <publish-dir>}"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 APP_NAME="Thermalith"
 EXECUTABLE="Thermalith"              # matches <AssemblyName> in the csproj

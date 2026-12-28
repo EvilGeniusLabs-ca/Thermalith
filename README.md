@@ -92,35 +92,39 @@ dotnet run --project src/Thermalith.App
 
 ### Produce distributable binaries (the build scripts)
 
-Two scripts at the repository root publish **self-contained, single-file** binaries — one standalone executable per platform that **needs no .NET installed on the end user's machine to run** (you only need the SDK to *build* it). Output goes to the gitignored `artifacts/` folder.
+Two scripts at the repository root build, test and publish **self-contained, single-file** binaries: one standalone executable per platform that **needs no .NET installed on the end user's machine to run** (you only need the SDK to *build* it). Output goes to the gitignored `artifacts/` folder.
 
-Run from the **repository root**:
+- **Linux / macOS / Git Bash**: `build.sh`
+- **Windows / PowerShell 7**: `build.ps1` (packaging and signing run through Git Bash)
 
-- **Windows / PowerShell** — `Build.ps1`
-- **Linux / macOS / Git Bash** — `Build.sh`
-
-| What you want | PowerShell | Bash |
+| What you want | Bash | PowerShell |
 |---|---|---|
-| Build **all** platforms | `./Build.ps1` | `./Build.sh` |
-| Build **one** platform | `./Build.ps1 -Targets win-x64` | `./Build.sh win-x64` |
-| Build **several** platforms | `./Build.ps1 -Targets win-x64,linux-x64` | `./Build.sh win-x64 linux-x64` |
+| This machine's platform | `./build.sh` | `./build.ps1` |
+| **One** platform | `./build.sh --runtime win-x64` | `./build.ps1 -Runtime win-x64` |
+| **Several** platforms | `./build.sh --runtime win-x64 --runtime linux-x64` | (one per run) |
+| **All** platforms | `./build.sh --all` | `./build.ps1 -All` |
+| Also make the downloads | add `--package` | add `-Package` |
+| Signed Windows release | `./build.sh --runtime win-x64 --sign --package` | `./build.ps1 -Runtime win-x64 -Sign -Package` |
 
-With no target argument, both scripts build **all five** supported runtimes. Any one OS can cross-build for all of them — you do not need a Mac to produce the macOS binaries:
+Other options: `--configuration Debug` / `-Configuration Debug`, and `--skip-tests` / `-SkipTests`. Any one OS can cross-build for every platform; the macOS `.app` and `.dmg` are only made on a Mac.
 
 | Target (RID) | Platform |
 |---|---|
 | `win-x64` | Windows (64-bit Intel/AMD) |
 | `linux-x64` | Linux (64-bit Intel/AMD) |
-| `linux-arm64` | Linux (64-bit ARM — e.g. Raspberry Pi) |
-| `osx-arm64` | macOS (Apple Silicon — M1 and later) |
+| `linux-arm64` | Linux (64-bit ARM, e.g. Raspberry Pi) |
+| `osx-arm64` | macOS (Apple Silicon, M1 and later) |
 | `osx-x64` | macOS (Intel) |
 
 Each run:
 
-1. Packs the `Niimbot.Net` library as a NuGet package → `artifacts/nupkgs/Niimbot.Net.<version>.nupkg`.
-2. Publishes `Thermalith.App` for every requested target → `artifacts/Thermalith.App/<RID>/`, producing a single executable named `Thermalith` (`Thermalith.exe` on Windows).
+1. Builds the solution and runs the tests; a failure stops the run before anything is published.
+2. Packs the `Niimbot.Net` library as a NuGet package: `artifacts/nupkgs/Niimbot.Net.<version>.nupkg`.
+3. Publishes `Thermalith.App` for every requested target to `artifacts/thermalith/<RID>/`, a single executable named `Thermalith` (`Thermalith.exe` on Windows). Each target's folder is wiped first.
+4. With `--sign`: signs the Windows exe with the EvilGeniusLabs.ca code-signing certificate (release builds only).
+5. With `--package`: writes the download to `artifacts/packages/` (`.zip` for Windows, `.tar.gz` for Linux, `.dmg` on a Mac).
 
-The output directory for each target is wiped before publishing, so each build is clean. If any target fails the script prints which one and exits with a non-zero status; otherwise it ends with `All platforms built successfully.`
+Signing needs the maintainer's Certum credentials and jsign; see the header of `packaging/sign-windows.sh`. Builds by anyone else are simply unsigned.
 
 ## Connecting a printer on Linux (USB-serial permissions)
 

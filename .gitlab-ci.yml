@@ -2,7 +2,8 @@
 #
 # Trigger: push a tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`).
 # Builds the self-contained, single-file artifacts for every platform using the
-# repo's own build scripts (Build.sh -> Package-Platform.sh / Pack-MacApp.sh)
+# repo's own build scripts (build.sh --package --> packaging/package-platform.sh,
+# packaging/pack-macapp.sh). The tests run first and a failure stops the job.
 # and exposes them as downloadable GitLab CI artifacts.
 #
 # On a tag: all platforms + the manual PDF build automatically, then the manual
@@ -45,16 +46,16 @@ build:linux:
     - if: '$CI_COMMIT_TAG'                    # tag pushes only
   before_script:
     # The .NET SDK image is Debian-based: it has tar/gzip but not `zip`, which
-    # Package-Platform.sh needs to build the Windows .zip.
+    # packaging/package-platform.sh uses for the Windows .zip.
     - apt-get update && apt-get install -y --no-install-recommends zip
   script:
-    - chmod +x Build.sh Package-Platform.sh Pack-MacApp.sh
-    - ./Build.sh win-x64 linux-x64 linux-arm64
+    - chmod +x build.sh packaging/*.sh
+    - ./build.sh --runtime win-x64 --runtime linux-x64 --runtime linux-arm64 --package
   artifacts:
     name: "thermalith-$CI_COMMIT_TAG-win-linux"
     paths:
-      - artifacts/thermalith/*/*.zip       # win-x64
-      - artifacts/thermalith/*/*.tar.gz    # linux-x64, linux-arm64
+      - artifacts/packages/*.zip           # win-x64
+      - artifacts/packages/*.tar.gz        # linux-x64, linux-arm64
       - artifacts/nupkgs/*.nupkg           # Niimbot.Net
     expire_in: 90 days
 
@@ -70,12 +71,13 @@ build:macos:
   rules:
     - if: '$CI_COMMIT_TAG'
   script:
-    - chmod +x Build.sh Package-Platform.sh Pack-MacApp.sh
-    - ./Build.sh osx-arm64 osx-x64
+    - chmod +x build.sh packaging/*.sh
+    # The tests run in build:linux on the same commit; here only publish and package.
+    - ./build.sh --runtime osx-arm64 --runtime osx-x64 --package --skip-tests
   artifacts:
     name: "thermalith-$CI_COMMIT_TAG-macos"
     paths:
-      - artifacts/thermalith/*/*.dmg       # osx-arm64, osx-x64
+      - artifacts/packages/*.dmg           # osx-arm64, osx-x64
     expire_in: 90 days
 
 # --- User manual PDF (pandoc + xelatex) --------------------------------------
