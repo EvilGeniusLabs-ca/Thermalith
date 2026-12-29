@@ -1,6 +1,6 @@
 # Thermalith
 
-[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE) [![Signed: Authenticode and GPG](https://img.shields.io/badge/signed-Authenticode%20%2B%20GPG-blue)](#verify-your-download)
 
 **Open-Source NIIMBOT System** — a local-first, cross-platform label designer and printer driver for NIIMBOT thermal label printers.
 
@@ -12,13 +12,13 @@ Thermalith is a free, FOSS alternative to the vendor's cloud-tethered desktop ap
 
 First public release (1.0.0).
 
-- **Printing works on real hardware.** The full design → render → print path is verified end-to-end on the NIIMBOT **B1**, **B4**, and **B3S_P** (203 dpi) and the **D11_H** (300 dpi, side-fed). Other models resolve their geometry from a 79-printer capability catalogue (built from the vendor's device data); broadening verified driver coverage across the printer family is ongoing.
+- **Printing works on real hardware.** The full design --> render --> print path is verified end-to-end on the NIIMBOT **B1**, **B4**, and **B3S_P** (203 dpi) and the **D11_H** (300 dpi, side-fed). Other models resolve their geometry from a 79-printer capability catalogue (built from the vendor's device data); broadening verified driver coverage across the printer family is ongoing.
 - **The editor is usable.** Text, barcode, QR, serial, date/time, shape, line, image, and table elements; on-canvas drag / resize / align / distribute / group, layers, undo/redo, rulers with grid snap, a printable-area guide, click-to-type editing, and light / dark / system themes.
-- The binaries are not code-signed yet (see the platform notes below); signing and notarization come in a later release.
+- **Releases are signed** from 1.3.1 on: the Windows exe with the EvilGeniusLabs.ca code-signing certificate, and every download through a GPG-signed checksum list (see [Verify your download](#verify-your-download)). The macOS app is not yet signed by Apple; see [Running the unsigned macOS build](#running-the-unsigned-macos-build).
 
 ## Download
 
-Grab the build for your platform from the [latest release](https://github.com/EvilGeniusLabs-ca/Thermalith/releases/latest). The app is a self-contained single-file binary — nothing to install, not even the .NET runtime. Just download and run.
+Grab the build for your platform from the [latest release](https://github.com/EvilGeniusLabs-ca/Thermalith/releases/latest). The app is a self-contained single-file binary: nothing to install, not even the .NET runtime. Just download and run.
 
 | Platform | Asset |
 |---|---|
@@ -28,7 +28,28 @@ Grab the build for your platform from the [latest release](https://github.com/Ev
 | **macOS** (Apple Silicon) | `osx-arm64` `.dmg` |
 | **macOS** (Intel) | `osx-x64` `.dmg` |
 
-First launch shows an unsigned-app warning on macOS and Windows — that's expected; see [Running the unsigned macOS build](#running-the-unsigned-macos-build) and the Linux note below. The user manual PDF and the `Niimbot.Net` driver package are attached to each release too.
+First launch on macOS shows an unsigned-app warning, which is expected; see [Running the unsigned macOS build](#running-the-unsigned-macos-build) and the Linux note below. Windows may still show a SmartScreen warning while the new signing certificate builds its reputation; **More info** shows the publisher, EvilGeniusLabs.ca. The user manual PDF, the `Niimbot.Net` driver package and `printers.json` are attached to each release too.
+
+## Verify your download
+
+Every release from 1.3.1 on is signed by EvilGeniusLabs.ca, so you can check that a download is the one we published and was not changed on the way.
+
+- **Windows:** `Thermalith.exe` carries an Authenticode signature. Right-click it, choose **Properties**, open **Digital Signatures**: the signer is **EvilGeniusLabs.ca**. In PowerShell: `Get-AuthenticodeSignature .\Thermalith.exe`.
+- **Every platform:** each release has `SHA256SUMS`, the checksum of every file, and `SHA256SUMS.asc`, a GPG signature of that list. Download both, and the public key `evilgeniuslabs-release.asc` (also attached to each release), beside your file, then:
+
+```
+gpg --import evilgeniuslabs-release.asc
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+`gpg --verify` must say **Good signature from "EvilGeniusLabs.ca"**, and `sha256sum` must say **OK** for your file. On macOS use `shasum -a 256 --check --ignore-missing SHA256SUMS`. The public key is [packaging/evilgeniuslabs-release.asc](packaging/evilgeniuslabs-release.asc). Its fingerprint is:
+
+```
+4EFD 7183 3C99 5763 9C1F  831A 3568 151D EB8B FFE3
+```
+
+The macOS app is not yet signed by Apple, so macOS asks before opening it the first time; see [Running the unsigned macOS build](#running-the-unsigned-macos-build). The GPG check above still tells you the download is genuine.
 
 ## What's here
 
@@ -106,7 +127,7 @@ Two scripts at the repository root build, test and publish **self-contained, sin
 | Also make the downloads | add `--package` | add `-Package` |
 | Signed Windows release | `./build.sh --runtime win-x64 --sign --package` | `./build.ps1 -Runtime win-x64 -Sign -Package` |
 
-Other options: `--configuration Debug` / `-Configuration Debug`, and `--skip-tests` / `-SkipTests`. Any one OS can cross-build for every platform; the macOS `.app` and `.dmg` are only made on a Mac.
+Other options: `--configuration Debug` / `-Configuration Debug`, `--skip-tests` / `-SkipTests`, and `--no-checksums` / `-NoChecksums` (with `--sign`, skip the checksum list; the CI build jobs use it, since the release job sums every platform's files at once). Any one OS can cross-build for every platform; the macOS `.app` and `.dmg` are only made on a Mac.
 
 | Target (RID) | Platform |
 |---|---|
@@ -122,9 +143,10 @@ Each run:
 2. Packs the `Niimbot.Net` library as a NuGet package: `artifacts/nupkgs/Niimbot.Net.<version>.nupkg`.
 3. Publishes `Thermalith.App` for every requested target to `artifacts/thermalith/<RID>/`, a single executable named `Thermalith` (`Thermalith.exe` on Windows). Each target's folder is wiped first.
 4. With `--sign`: signs the Windows exe with the EvilGeniusLabs.ca code-signing certificate (release builds only).
-5. With `--package`: writes the download to `artifacts/packages/` (`.zip` for Windows, `.tar.gz` for Linux, `.dmg` on a Mac).
+5. With `--package`: writes the download to `artifacts/packages/` (`.zip` for Windows, `.tar.gz` for Linux, `.dmg` on a Mac). The folder starts empty, so name every target the release needs in the same run.
+6. With `--sign` and `--package`: writes `SHA256SUMS` over the downloads and signs it with the EvilGeniusLabs.ca GPG release key as `SHA256SUMS.asc` (`packaging/checksums.sh`).
 
-Signing needs the maintainer's Certum credentials and jsign; see the header of `packaging/sign-windows.sh`. Builds by anyone else are simply unsigned.
+Signing needs the maintainer's Certum credentials, jsign and the GPG release key; see the headers of `packaging/sign-windows.sh` and `packaging/checksums.sh`. Builds by anyone else are simply unsigned.
 
 ## Connecting a printer on Linux (USB-serial permissions)
 
@@ -157,15 +179,9 @@ ls -l /dev/ttyACM0                        # group should be 'dialout'
 
 ## Running the unsigned macOS build
 
-Current releases are **not yet code-signed or notarized** (signing is being set up). Until that lands, macOS Gatekeeper
-will refuse to open the downloaded build with a message like *"Thermalith" cannot be opened because the
-developer cannot be verified.* This is expected for an unsigned binary — nothing is wrong with the
-download. macOS 15 (Sequoia) removed the old Control-click → **Open** bypass, so use one of these
-instead:
+The macOS app is **not yet signed or notarized by Apple** (the Windows exe is signed, and every download can be checked with GPG; see [Verify your download](#verify-your-download)). Until Apple signing lands, macOS Gatekeeper will refuse to open the downloaded build with a message like *"Thermalith" cannot be opened because the developer cannot be verified.* This is expected for an app without an Apple signature; nothing is wrong with the download. macOS 15 (Sequoia) removed the old Control-click > **Open** bypass, so use one of these instead:
 
-- **System Settings route (no terminal).** Double-click the app once and dismiss the warning. Then open
-  **System Settings → Privacy & Security**, scroll to the **Security** section, and click **Open Anyway**
-  next to the Thermalith message. Confirm once more — macOS then remembers the choice.
+- **System Settings route (no terminal).** Double-click the app once and dismiss the warning. Then open **System Settings > Privacy & Security**, scroll to the **Security** section, and click **Open Anyway** next to the Thermalith message. Confirm once more; macOS then remembers the choice.
 - **Terminal route.** Strip the quarantine flag macOS attaches to downloaded files, then run it:
 
   ```bash
@@ -173,9 +189,7 @@ instead:
   chmod +x /path/to/Thermalith        # only needed for the bare single-file binary
   ```
 
-> **Why this is needed:** Apple only suppresses the warning for apps signed with a Developer ID and
-> notarized. **Signing/notarization is actively in progress** — once it ships, future macOS releases
-> open with a normal double-click and these steps go away. Earlier downloads are unaffected either way.
+> **Why this is needed:** Apple only suppresses the warning for apps signed with a Developer ID and notarized. Once that ships, future macOS releases open with a normal double-click and these steps go away. Earlier downloads are unaffected either way.
 
 ## Platforms
 
