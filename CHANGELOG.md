@@ -6,13 +6,15 @@ All notable changes to Thermalith are recorded here. The format follows
 
 ## [Unreleased]
 
-Planned as 1.3.1: the same features as 1.3.0, signed, and faster.
+## [1.3.1] - 2026-12-29
+
+The same features as 1.3.0, signed, and faster.
 
 ### Added
 - **Signed releases.** The Windows exe is signed with the EvilGeniusLabs.ca code-signing certificate (Authenticode), and every release has `SHA256SUMS` and `SHA256SUMS.asc`, signed with the EvilGeniusLabs.ca GPG release key, plus the public key `evilgeniuslabs-release.asc`. How to check a download is in the readme, under "Verify your download".
 
 ### Changed
-- **Label rendering is much faster**, most of all on low-end hardware such as a Raspberry Pi: the renderer reads pixel memory directly instead of one native call per pixel. By BadgerCode.
+- **Label rendering is much faster**, most of all on low-end hardware such as a Raspberry Pi: the renderer reads pixel memory directly instead of one native call per pixel. By BadgerCode. (#31)
 
 ## [1.3.0] - 2026-11-09
 
@@ -141,7 +143,8 @@ Initial public beta: the cross-platform desktop label designer (Windows, macOS, 
 WYSIWYG editor, text / barcode / QR / shape / line / image / table / serial / date-time elements, the
 `.nlbl` file format, and the verified B1 print path over USB and Bluetooth.
 
-[Unreleased]: https://github.com/EvilGeniusLabs-ca/Thermalith/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/EvilGeniusLabs-ca/Thermalith/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/EvilGeniusLabs-ca/Thermalith/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/EvilGeniusLabs-ca/Thermalith/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/EvilGeniusLabs-ca/Thermalith/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/EvilGeniusLabs-ca/Thermalith/compare/v1.0.2...v1.1.0
