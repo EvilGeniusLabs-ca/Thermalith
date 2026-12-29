@@ -15,8 +15,16 @@
 #   ./build.sh --skip-tests             publish without running the tests first
 #   ./build.sh --package                also build the downloads into artifacts/packages/
 #                                       (zip, tar.gz; .app and .dmg on a Mac - packaging/)
-#   ./build.sh --sign                   sign the Windows exe (release builds only, before
-#                                       packaging; packaging/sign-windows.sh has the details)
+#   ./build.sh --sign                   sign the release (release builds only): the Windows
+#                                       exe with Authenticode before packaging
+#                                       (packaging/sign-windows.sh), and with --package,
+#                                       SHA256SUMS + SHA256SUMS.asc over the downloads, GPG
+#                                       (packaging/checksums.sh)
+#   ./build.sh --no-checksums           with --sign, skip SHA256SUMS (CI build jobs: the
+#                                       release job sums every platform's files at once)
+#
+# --package starts artifacts/packages/ empty, so one run makes one complete set: name
+# every runtime the release needs in the same run.
 
 set -euo pipefail
 
@@ -38,6 +46,7 @@ all=false
 skip_tests=false
 package=false
 sign=false
+checksums=true
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -49,7 +58,8 @@ while [[ $# -gt 0 ]]; do
         --skip-tests)       skip_tests=true; shift ;;
         --package)          package=true; shift ;;
         --sign)             sign=true; shift ;;
-        -h|--help)          sed -n '3,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --no-checksums)     checksums=false; shift ;;
+        -h|--help)          sed -n '3,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)                  die "unknown argument: $1" ;;
     esac
 done
@@ -103,6 +113,8 @@ for nuget in "${nuget_projects[@]}"; do
     dotnet pack "$nuget" -c "$configuration" -o "$nupkg_dir" --nologo
 done
 
+if [[ "$package" == true ]]; then rm -rf "$root/artifacts/packages"; fi
+
 for rid in "${runtimes[@]}"; do
     out="$publish_root/$rid"
     echo "Publishing $rid --> $out"
@@ -131,6 +143,16 @@ for rid in "${runtimes[@]}"; do
         "$root/packaging/package-platform.sh" "$rid" "$out"
     fi
 done
+
+# Last, so the sums cover every download this run made, signed exes included.
+if [[ "$sign" == true && "$checksums" == true ]]; then
+    if [[ "$package" == true ]]; then
+        echo "Writing and signing SHA256SUMS"
+        "$root/packaging/checksums.sh" "$root/artifacts/packages"
+    else
+        echo "No SHA256SUMS: it covers the downloads, so it needs --package."
+    fi
+fi
 
 echo
 echo "Done. Output:"

@@ -24,11 +24,18 @@
 .PARAMETER Package
     Also build the downloads into artifacts/packages/ (zip, tar.gz; .app and .dmg
     on a Mac). Runs the bash scripts in packaging/, through Git Bash on Windows.
+    The folder starts empty, so one run makes one complete set.
 
 .PARAMETER Sign
-    Sign the Windows exe with the EvilGeniusLabs.ca certificate, after publish and
-    before packaging. Release builds only. Runs packaging/sign-windows.sh (bash),
-    which has the details on credentials and jsign.
+    Sign the release. Release builds only. The Windows exe gets Authenticode with the
+    EvilGeniusLabs.ca certificate, after publish and before packaging
+    (packaging/sign-windows.sh, bash: credentials and jsign). With -Package, also
+    SHA256SUMS and SHA256SUMS.asc over the downloads, signed with the EvilGeniusLabs.ca
+    GPG key (packaging/checksums.sh).
+
+.PARAMETER NoChecksums
+    With -Sign, skip SHA256SUMS (CI build jobs: the release job sums every platform's
+    files at once).
 
 .EXAMPLE
     ./build.ps1
@@ -56,7 +63,9 @@ param(
 
     [switch] $Package,
 
-    [switch] $Sign
+    [switch] $Sign,
+
+    [switch] $NoChecksums
 )
 
 $ErrorActionPreference = 'Stop'
@@ -139,6 +148,9 @@ foreach ($nuget in $nugetProjects) {
     if ($LASTEXITCODE -ne 0) { throw "Pack failed: $nuget" }
 }
 
+$packages = Join-Path $root 'artifacts/packages'
+if ($Package -and (Test-Path $packages)) { Remove-Item $packages -Recurse -Force }
+
 foreach ($rid in $runtimes) {
     $out = Join-Path $publishRoot $rid
     Write-Host "Publishing $rid --> $out" -ForegroundColor Cyan
@@ -166,6 +178,17 @@ foreach ($rid in $runtimes) {
             Invoke-BashScript (Join-Path $root 'packaging/pack-macapp.sh') @($out)
         }
         Invoke-BashScript (Join-Path $root 'packaging/package-platform.sh') @($rid, $out)
+    }
+}
+
+# Last, so the sums cover every download this run made, signed exes included.
+if ($Sign -and -not $NoChecksums) {
+    if ($Package) {
+        Write-Host 'Writing and signing SHA256SUMS' -ForegroundColor Cyan
+        Invoke-BashScript (Join-Path $root 'packaging/checksums.sh') @($packages)
+    }
+    else {
+        Write-Host 'No SHA256SUMS: it covers the downloads, so it needs -Package.' -ForegroundColor Yellow
     }
 }
 

@@ -15,7 +15,18 @@
 # future GitLab domain change (e.g. -> gitlab.evilgeniuslabs.ca) needs no edits.
 #
 # Version note: artifact filenames come from <Version> in Thermalith.App.csproj,
-# NOT from the git tag. Keep the csproj version in step with the tag you push.
+# NOT from the git tag, so both build jobs first check that the tag matches it:
+# v1.3.1 needs 1.3.1, and a test tag like v1.3.1-test.1 needs 1.3.1.
+#
+# Signing (Richard, 2026-12-28; the EGL release-signing standard, copied from
+# Converge): the Windows exe is Authenticode-signed in build:linux (Certum through
+# jsign), and every release file is covered by the GPG-signed SHA256SUMS that
+# sign:checksums writes. The secrets are masked, protected group variables on
+# eg-projects, so only protected v* tags get them, and GitHub never holds a key:
+#   CERTUM_EMAIL, CERTUM_SEED        packaging/sign-windows.sh
+#   GPG_SIGNING_KEY, GPG_PASSPHRASE  packaging/checksums.sh
+# sign:checksums runs by itself after the builds, so a test tag proves all of the
+# signing without publishing anything (release:github refuses a tag with no notes).
 
 # Hard gate: the whole pipeline only ever runs for a tag push. Branch commits,
 # merge requests, schedules and the web "Run pipeline" button create nothing.
@@ -25,7 +36,28 @@ workflow:
 
 stages:
   - build
+  - sign
   - release
+
+# The tag, less its leading v and any -suffix, must equal the app's <Version>, or
+# the packages would ship labelled with the wrong version.
+.version-check: &version-check
+  - |
+    version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Thermalith.App/Thermalith.App.csproj | head -1)"
+    tag="${CI_COMMIT_TAG#v}"
+    tag="${tag%%-*}"
+    if [ "$version" != "$tag" ]; then
+      echo "ERROR: tag $CI_COMMIT_TAG does not match <Version>$version</Version> in src/Thermalith.App/Thermalith.App.csproj."
+      echo "Raise the Version, commit, and tag that commit."
+      exit 1
+    fi
+
+# jsign, pinned by version and checksum, for sign-windows.sh (JSIGN_JAR).
+.jsign: &jsign
+  - |
+    curl -fsSL -o /tmp/jsign.jar https://github.com/ebourg/jsign/releases/download/7.7/jsign-7.7.jar
+    echo "61045bff112a523422fc0a8aa90b45c3606666608ad07b180809adc25dea4db1  /tmp/jsign.jar" | sha256sum -c -
+    export JSIGN_JAR=/tmp/jsign.jar
 
 # --- Windows + Linux artifacts (cross-built on one Linux runner) -------------
 # `dotnet publish` is RID-targeted, so a single Linux runner cross-publishes
@@ -45,12 +77,18 @@ build:linux:
   rules:
     - if: '$CI_COMMIT_TAG'                    # tag pushes only
   before_script:
+    - *version-check
     # The .NET SDK image is Debian-based: it has tar/gzip but not `zip`, which
-    # packaging/package-platform.sh uses for the Windows .zip.
-    - apt-get update && apt-get install -y --no-install-recommends zip
+    # packaging/package-platform.sh uses for the Windows .zip. SkiaSharp (the render
+    # tests) needs fontconfig.
+    # Java and jsign sign the Windows exe; openssl lets sign-windows.sh check the signer.
+    - apt-get update && apt-get install -y --no-install-recommends zip libfontconfig1 default-jre-headless openssl
+    - *jsign
   script:
     - chmod +x build.sh packaging/*.sh
-    - ./build.sh --runtime win-x64 --runtime linux-x64 --runtime linux-arm64 --package
+    # --sign: Authenticode on the Windows exe. --no-checksums: sign:checksums sums
+    # every platform's files at once.
+    - ./build.sh --package --sign --no-checksums --runtime win-x64 --runtime linux-x64 --runtime linux-arm64
   artifacts:
     name: "thermalith-$CI_COMMIT_TAG-win-linux"
     paths:
@@ -70,6 +108,8 @@ build:macos:
     - macos            # M4 Mac mini runner (registered with this tag)
   rules:
     - if: '$CI_COMMIT_TAG'
+  before_script:
+    - *version-check
   script:
     - chmod +x build.sh packaging/*.sh
     # The tests run in build:linux on the same commit; here only publish and package.
@@ -114,11 +154,43 @@ docs:manual:
       - Documentation/Manual/pdf/Thermalith-User-Manual.pdf
     expire_in: 90 days
 
+# --- SHA256SUMS + GPG signature over every release file ---------------------
+# packaging/checksums.sh writes SHA256SUMS over everything in release/ and signs it
+# with the EvilGeniusLabs.ca GPG key as SHA256SUMS.asc. Automatic, separate from the
+# publish job, so a test tag proves the signing and publishes nothing.
+sign:checksums:
+  stage: sign
+  image: alpine:latest
+  rules:
+    - if: '$CI_COMMIT_TAG'
+  needs:
+    - job: build:linux
+      artifacts: true
+    - job: build:macos
+      artifacts: true
+    - job: docs:manual
+      artifacts: true
+  before_script:
+    - apk add --no-cache bash gnupg coreutils
+  script:
+    - mkdir -p release
+    - cp artifacts/packages/* artifacts/nupkgs/*.nupkg Documentation/Manual/pdf/*.pdf src/Niimbot.Net/Profiles/printers.json release/
+    - bash packaging/checksums.sh release
+    # The public key rides along, for gpg --import; it is not in SHA256SUMS
+    - cp packaging/evilgeniuslabs-release.asc release/
+    - cat release/SHA256SUMS
+  artifacts:
+    name: "thermalith-$CI_COMMIT_TAG-release"
+    paths:
+      - release/
+    expire_in: 90 days
+
 # --- Publish a GitHub release (on demand) ------------------------------------
 # Pushes the source + tag to the GitHub repo (one-way mirror), then uploads the
-# built artifacts to a GitHub release on that tag. Release assets: the 5 binary
-# packs (win-x64 .zip, linux-x64 / linux-arm64 .tar.gz, osx-arm64 / osx-x64 .dmg),
-# the manual PDF, the Niimbot.Net .nupkg, and printers.json. GitHub adds the
+# signed release files from sign:checksums to a GitHub release on that tag. Release
+# assets (11): the 5 binary packs (win-x64 .zip, linux-x64 / linux-arm64 .tar.gz,
+# osx-arm64 / osx-x64 .dmg), the manual PDF, the Niimbot.Net .nupkg, printers.json,
+# SHA256SUMS, SHA256SUMS.asc and the public key evilgeniuslabs-release.asc. GitHub adds the
 # "Source code (zip/tar.gz)" archives automatically from the pushed tag.
 # MANUAL: every tag builds automatically, but you press play here
 # to publish — that's the on-demand release gate. Beta vs full is driven by the
@@ -140,11 +212,7 @@ release:github:
     - if: '$CI_COMMIT_TAG'
       when: manual
   needs:
-    - job: build:linux
-      artifacts: true
-    - job: build:macos
-      artifacts: true
-    - job: docs:manual
+    - job: sign:checksums
       artifacts: true
   variables:
     GH_REPO: "EvilGeniusLabs-ca/Thermalith"
@@ -186,8 +254,14 @@ release:github:
       [ -s body.md ] || { echo "ERROR: $NOTES has an empty body (nothing after the frontmatter). Nothing pushed."; exit 1; }
       PREFLAG=""
       if [ "$PRERELEASE" = "true" ]; then PREFLAG="--prerelease"; fi
-      ASSETS=$(find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' -o -name '*.dmg' -o -name '*.nupkg' \) 2>/dev/null; find Documentation/Manual/pdf -type f -name '*.pdf' 2>/dev/null; ls src/Niimbot.Net/Profiles/printers.json 2>/dev/null)
-      [ -n "$ASSETS" ] || { echo "ERROR: no build artifacts found to attach. Nothing pushed."; exit 1; }
+      ASSETS=$(find release -type f | sort)
+      COUNT=$(echo "$ASSETS" | grep -c . || true)
+      [ "$COUNT" -eq 11 ] || { echo "ERROR: expected 11 assets (5 packages, the Niimbot.Net package, the manual, printers.json, SHA256SUMS, SHA256SUMS.asc and the public key), found $COUNT:"; echo "$ASSETS"; echo "Nothing pushed."; exit 1; }
+      # SHA256SUMS must list every other asset, or a download would go unchecked
+      for a in $ASSETS; do
+        n=$(basename "$a"); case "$n" in SHA256SUMS|SHA256SUMS.asc|evilgeniuslabs-release.asc) continue ;; esac
+        grep -q "  $n\$" release/SHA256SUMS || { echo "ERROR: $n is not in SHA256SUMS. Nothing pushed."; exit 1; }
+      done
 
       # Validation passed — from here on we touch GitHub.
       # One-way source mirror: push this tagged commit (as main) + the tag to GitHub so the repo source
