@@ -79,9 +79,10 @@ build:linux:
   before_script:
     - *version-check
     # The .NET SDK image is Debian-based: it has tar/gzip but not `zip`, which
-    # packaging/package-platform.sh uses for the Windows .zip.
+    # packaging/package-platform.sh uses for the Windows .zip. SkiaSharp (the render
+    # tests) needs fontconfig.
     # Java and jsign sign the Windows exe; openssl lets sign-windows.sh check the signer.
-    - apt-get update && apt-get install -y --no-install-recommends zip default-jre-headless openssl
+    - apt-get update && apt-get install -y --no-install-recommends zip libfontconfig1 default-jre-headless openssl
     - *jsign
   script:
     - chmod +x build.sh packaging/*.sh
