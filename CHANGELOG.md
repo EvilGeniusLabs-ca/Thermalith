@@ -6,6 +6,14 @@ All notable changes to Thermalith are recorded here. The format follows
 
 ## [Unreleased]
 
+Planned as 1.3.1: the same features as 1.3.0, signed, and faster.
+
+### Added
+- **Signed releases.** The Windows exe is signed with the EvilGeniusLabs.ca code-signing certificate (Authenticode), and every release has `SHA256SUMS` and `SHA256SUMS.asc`, signed with the EvilGeniusLabs.ca GPG release key, plus the public key `evilgeniuslabs-release.asc`. How to check a download is in the readme, under "Verify your download".
+
+### Changed
+- **Label rendering is much faster**, most of all on low-end hardware such as a Raspberry Pi: the renderer reads pixel memory directly instead of one native call per pixel. By BadgerCode.
+
 ## [1.3.0] - 2026-11-09
 
 ### Added
